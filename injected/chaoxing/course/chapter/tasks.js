@@ -3,7 +3,7 @@ import { emit, safeRun } from "@injected/chaoxing/course/runtime.js";
 import { handleVideo } from "@injected/chaoxing/course/chapter/tasks/video.js";
 import { handleAudio } from "@injected/chaoxing/course/chapter/tasks/audio.js";
 import { handlePDF } from "@injected/chaoxing/course/chapter/tasks/pdf.js";
-import { wait, assert } from "@injected/utils/async.js";
+import { wait, sleep, assert } from "@injected/utils/async.js";
 import { SELECTORS } from "@injected/chaoxing/selectors.js";
 /**
  * @param {Document} taskDoc
@@ -16,11 +16,36 @@ const classifyTask = (taskDoc) => {
   return "Other";
 };
 
-/** @type {Partial<Record<ReturnType<typeof classifyTask>, (document: Document) => Promise<void>>>} */
-const handlers = {
-  Video: handleVideo,
-  Audio: handleAudio,
-  PDF: handlePDF,
+/** @param {Document} chapterDoc */
+const scrollCoursePage = async (chapterDoc) => {
+  const roots = [document, chapterDoc]
+    .map((doc) => doc.scrollingElement ?? doc.documentElement)
+    .filter((root) => root.scrollHeight > root.clientHeight)
+    .map((root) => ({ root, startTop: root.scrollTop }));
+  if (!roots.length) return;
+  try {
+    const duration = 1500;
+    const startedAt = performance.now();
+    let progress = 0;
+    while (progress < 1) {
+      await sleep(25);
+      progress = Math.min(1, (performance.now() - startedAt) / duration);
+      for (const { root, startTop } of roots) {
+        const bottom = root.scrollHeight - root.clientHeight;
+        root.scrollTo({
+          top: startTop + (bottom - startTop) * progress,
+          behavior: "instant",
+        });
+      }
+    }
+    await sleep(2000);
+  } finally {
+    for (const { root } of roots)
+      root.scrollTo({
+        top: 0,
+        behavior: "instant",
+      });
+  }
 };
 
 /**
@@ -58,6 +83,21 @@ const taskPointComplete = (container) => {
  */
 export const handleTab = async (chapterDoc) => {
   const debugging = config.debugTaskTypes.length > 0;
+  let hasScrolled = false;
+  const revealPDFs = async () => {
+    if (hasScrolled || location.hostname !== "mooc.mooc.ucas.edu.cn") return;
+    hasScrolled = true;
+    await scrollCoursePage(chapterDoc);
+  };
+  /** @type {Partial<Record<ReturnType<typeof classifyTask>, (document: Document) => Promise<void>>>} */
+  const handlers = {
+    Video: (taskDoc) => handleVideo(taskDoc, revealPDFs),
+    Audio: handleAudio,
+    PDF: async (taskDoc) => {
+      await revealPDFs();
+      await handlePDF(taskDoc);
+    },
+  };
   const containers = await wait.elements(
     null,
     debugging

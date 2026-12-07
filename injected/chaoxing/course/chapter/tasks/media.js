@@ -14,10 +14,11 @@ export const muteVideo = (videoEl) => {
  * @returns {void}
  */
 export const applySpeed = (videoEl, targetRate) => {
-  videoEl.playbackRate = targetRate;
-  Object.defineProperty(videoEl, "playbackRate", {
-    get: () => targetRate,
-    set: () => {},
-    configurable: true,
-  });
+  const restoreSpeed = () => {
+    if (videoEl.defaultPlaybackRate !== targetRate)
+      videoEl.defaultPlaybackRate = targetRate;
+    if (videoEl.playbackRate !== targetRate) videoEl.playbackRate = targetRate;
+  };
+  restoreSpeed();
+  videoEl.addEventListener("ratechange", restoreSpeed);
 };

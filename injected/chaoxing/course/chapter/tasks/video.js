@@ -10,9 +10,10 @@ import { wait, sleep, assert } from "@injected/utils/async.js";
 /**
  * 启动视频，应用静音和倍速配置，独立处理视频互动题与批注。
  * @param {Document} taskDoc 视频任务点文档。
+ * @param {() => Promise<void>} [onPlaybackStarted] 确认视频播放后执行的章节操作。
  * @returns {Promise<void>}
  */
-export const handleVideo = async (taskDoc) => {
+export const handleVideo = async (taskDoc, onPlaybackStarted) => {
   console.info("开始处理Video任务点");
   const launchBtn = await wait.element(
     null,
@@ -33,11 +34,15 @@ export const handleVideo = async (taskDoc) => {
   if (!isStarted) throw new Error("视频多次尝试无法启动播放");
 
   if (config.lockSpeed != null) applySpeed(videoEl, config.lockSpeed);
-  const { timeline, quizDatas, annotationDatas, validationUrl2 } =
-    await getVideoTimelineData(taskDoc);
   await Promise.all([
-    handleInteractiveQuiz(timeline, videoEl, quizDatas, validationUrl2),
-    handleVideoAnnotations(timeline, videoEl, annotationDatas),
+    onPlaybackStarted?.(),
+    getVideoTimelineData(taskDoc).then(
+      ({ timeline, quizDatas, annotationDatas, validationUrl2 }) =>
+        Promise.all([
+          handleInteractiveQuiz(timeline, videoEl, quizDatas, validationUrl2),
+          handleVideoAnnotations(timeline, videoEl, annotationDatas),
+        ]),
+    ),
   ]);
   console.info("Video任务点处理完成");
 

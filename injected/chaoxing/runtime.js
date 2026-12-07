@@ -5,7 +5,7 @@ export const config = {
   muteVideo: true,
 
   /** @type {number | null} */
-  lockSpeed: null,
+  lockSpeed: 2,
 
   /** @type {number | null} */
   switchingCd: null,
